@@ -1,9 +1,5 @@
 pipeline {
     agent any
-    tools {
-        maven "Maven_3.8.8"
-        jdk 'jdk17'
-    }
 
     environment {
         APP_NAME = "jenkins-maven-demo"
@@ -26,7 +22,7 @@ pipeline {
                     env.GIT_COMMIT = scmVars.GIT_COMMIT
                     env.GIT_BRANCH = scmVars.GIT_BRANCH
                     env.GIT_COMMIT_MSG = sh(
-                        script: 'git log -1 --pretty=%B ${GIT_COMMIT}',
+                        script: 'git log -1 --pretty=%B',
                         returnStdout: true
                     ).trim()
                     echo "Branch: ${env.GIT_BRANCH}"
@@ -54,29 +50,6 @@ pipeline {
             }
         }
 
-        stage('SonarQube Analysis') {
-            steps {
-                catchError(buildResult: 'SUCCESS', stageResult: 'FAILURE') {
-                    withSonarQubeEnv('SONAR') {
-                        sh 'mvn sonar:sonar -Dsonar.branch.name=${GIT_BRANCH}'
-                    }
-                }
-            }
-        }
-
-        stage('Quality Gate') {
-            steps {
-                script {
-                    timeout(time: 1, unit: 'HOURS') {
-                        def qg = waitForQualityGate()
-                        if (qg.status != 'OK') {
-                            echo "Quality gate status: ${qg.status} - continuing anyway"
-                        }
-                    }
-                }
-            }
-        }
-
         stage('ZIP Artifacts') {
             steps {
                 script {
@@ -88,7 +61,7 @@ pipeline {
                         cd archive
                         zip -r ../\${APP_NAME}_\${BUILD_NUMBER}.zip .
                     """
-                    echo 'ZIP created successfully!'
+                    echo 'ZIP created!'
                 }
             }
         }
@@ -101,8 +74,8 @@ pipeline {
                         sudo mkdir -p \${DEPLOY_PATH}
                         sudo cp \${APP_NAME}_\${BUILD_NUMBER}.zip \${DEPLOY_PATH}/
                         cd \${DEPLOY_PATH}
-                        sudo unzip -o \${APP_NAME}_\${BUILD_NUMBER}.zip
-                        echo "Deployed \${APP_NAME} build \${BUILD_NUMBER} successfully"
+                        sudo unzip -o \${APP_NAME}_\${BUILD_NUMBER}.zip -d build_\${BUILD_NUMBER}
+                        echo "Deployed successfully!"
                         ls -lh \${DEPLOY_PATH}/
                     """
                 }
@@ -118,30 +91,10 @@ pipeline {
 
     post {
         success {
-            emailext (
-                to: "your-email@gmail.com",
-                subject: "*****Build SUCCESS - ${JOB_BASE_NAME}_${BUILD_ID}*****",
-                attachLog: true,
-                body: """
-                <p>✅ SUCCESSFUL: Job '${env.JOB_NAME} [${env.BUILD_NUMBER}]'</p>
-                <p>Branch: ${env.GIT_BRANCH}</p>
-                <p>Commit: ${env.GIT_COMMIT_MSG}</p>
-                <p>Build URL: ${env.BUILD_URL}</p>
-                """
-            )
+            echo "BUILD SUCCESS - ${env.JOB_NAME} #${env.BUILD_NUMBER}"
         }
         failure {
-            emailext (
-                to: "your-email@gmail.com",
-                subject: "*****Build FAILED - ${JOB_BASE_NAME}_${BUILD_ID}*****",
-                attachLog: true,
-                body: """
-                <p>❌ FAILED: Job '${env.JOB_NAME} [${env.BUILD_NUMBER}]'</p>
-                <p>Branch: ${env.GIT_BRANCH}</p>
-                <p>Commit: ${env.GIT_COMMIT_MSG}</p>
-                <p>Build URL: ${env.BUILD_URL}</p>
-                """
-            )
+            echo "BUILD FAILED - ${env.JOB_NAME} #${env.BUILD_NUMBER}"
         }
     }
 }
